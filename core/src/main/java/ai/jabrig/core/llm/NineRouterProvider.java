@@ -4,11 +4,12 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -20,14 +21,12 @@ public final class NineRouterProvider implements LlmProvider {
     private final String apiKey;
     private final String model;
     private final Duration timeout;
-    private final HttpClient client;
 
     public NineRouterProvider(String baseUrl, String apiKey, String model, Duration timeout) {
         this.baseUrl = trimTrailingSlash(baseUrl == null ? "http://127.0.0.1:20130/v1" : baseUrl);
         this.apiKey = apiKey == null ? "" : apiKey.trim();
         this.model = model == null || model.isBlank() ? "my9model-free" : model.trim();
         this.timeout = timeout == null ? Duration.ofSeconds(4) : timeout;
-        this.client = HttpClient.newBuilder().connectTimeout(this.timeout).build();
     }
 
     public static NineRouterProvider fromEnvironment() {
@@ -58,29 +57,47 @@ public final class NineRouterProvider implements LlmProvider {
         String body = buildBody(systemPrompt, userMessage);
         LlmException lastFailure = null;
         for (int attempt = 0; attempt < 2; attempt++) {
-            HttpRequest request = HttpRequest.newBuilder(URI.create(baseUrl + "/chat/completions"))
-                    .timeout(timeout)
-                    .header("Content-Type", "application/json")
-                    .header("Authorization", "Bearer " + apiKey)
-                    .POST(HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8))
-                    .build();
+            HttpURLConnection connection = null;
             try {
-                HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
-                if (response.statusCode() >= 200 && response.statusCode() < 300) {
-                    return parseContent(response.body());
+                connection = (HttpURLConnection) new URL(baseUrl + "/chat/completions").openConnection();
+                int timeoutMs = (int) Math.max(1, Math.min(Integer.MAX_VALUE, timeout.toMillis()));
+                connection.setRequestMethod("POST");
+                connection.setConnectTimeout(timeoutMs);
+                connection.setReadTimeout(timeoutMs);
+                connection.setRequestProperty("Content-Type", "application/json");
+                connection.setRequestProperty("Authorization", "Bearer " + apiKey);
+                connection.setDoOutput(true);
+                try (OutputStream out = connection.getOutputStream()) {
+                    out.write(body.getBytes(StandardCharsets.UTF_8));
                 }
-                lastFailure = new LlmException("HTTP " + response.statusCode(), null);
-                if (response.statusCode() < 500) {
+                int status = connection.getResponseCode();
+                if (status >= 200 && status < 300) {
+                    return parseContent(readBody(connection.getInputStream()));
+                }
+                lastFailure = new LlmException("HTTP " + status, null);
+                if (status < 500) {
                     break;
                 }
-            } catch (IOException | InterruptedException e) {
-                if (e instanceof InterruptedException) {
-                    Thread.currentThread().interrupt();
-                }
+            } catch (IOException e) {
                 lastFailure = new LlmException("gateway tidak dapat dijangkau", e);
+            } finally {
+                if (connection != null) {
+                    connection.disconnect();
+                }
             }
         }
         throw lastFailure == null ? new LlmException("gateway gagal", null) : lastFailure;
+    }
+
+    private static String readBody(InputStream in) throws IOException {
+        try (InputStream stream = in; ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            byte[] buffer = new byte[8192];
+            int read;
+            while ((read = stream.read(buffer)) != -1) {
+                out.write(buffer, 0, read);
+            }
+            return new String(out.toByteArray(), StandardCharsets.UTF_8);
+        }
     }
 
     private String buildBody(String systemPrompt, String userMessage) {

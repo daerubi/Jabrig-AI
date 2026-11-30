@@ -55,15 +55,7 @@ public final class WhatsAppConnector implements Connector {
                 textBody.addProperty("body", text == null ? "" : text);
                 body.add("text", textBody);
             }
-            java.net.http.HttpRequest request = java.net.http.HttpRequest.newBuilder(
-                            java.net.URI.create(baseUrl + "/" + phoneId + "/messages"))
-                    .timeout(java.time.Duration.ofSeconds(10))
-                    .header("Authorization", "Bearer " + token)
-                    .header("Content-Type", "application/json")
-                    .POST(java.net.http.HttpRequest.BodyPublishers.ofString(body.toString()))
-                    .build();
-            java.net.http.HttpClient.newHttpClient()
-                    .send(request, java.net.http.HttpResponse.BodyHandlers.ofString());
+            HttpJson.post(baseUrl + "/" + phoneId + "/messages", body.toString(), token);
             return new ConnectorResult(true, "WhatsApp: pesan terkirim ke " + target);
         } catch (Exception e) {
             return new ConnectorResult(false, "WhatsApp gagal mengirim: " + e.getMessage());
