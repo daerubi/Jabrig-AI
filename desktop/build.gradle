@@ -1,0 +1,22 @@
+plugins {
+    id 'application'
+}
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_17
+    targetCompatibility = JavaVersion.VERSION_17
+}
+
+application {
+    mainClass = 'ai.jabrig.desktop.DesktopApp'
+}
+
+dependencies {
+    implementation project(':core')
+    implementation project(':platform-jvm')
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.10.2'
+}
+
+test {
+    useJUnitPlatform()
+}

@@ -1,0 +1,15 @@
+pluginManagement {
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+
+rootProject.name = 'JabrigAI'
+
+include ':core'
+include ':platform-jvm'
+include ':desktop'
+include ':android'
+include ':telegram-bridge'
