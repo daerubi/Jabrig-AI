@@ -17,6 +17,7 @@ public final class JabrigEngine {
     private final FeedbackSystem feedback;
     private final MemoryCache memory;
     private PersonaProfile persona = PersonaProfile.WARM;
+    private IdentityMode mode = IdentityMode.SAHABAT;
 
     public JabrigEngine(LlmProvider provider, SoulConfiguration soul,
                         FeedbackSystem feedback, MemoryCache memory) {
@@ -30,6 +31,14 @@ public final class JabrigEngine {
         return respond(userMessage, IdentityDetector.detect(userMessage), persona);
     }
 
+    public void setMode(IdentityMode mode) {
+        this.mode = mode == null ? IdentityMode.SAHABAT : mode;
+    }
+
+    public IdentityMode lastMode() {
+        return mode;
+    }
+
     public String respond(String userMessage, IdentityMode mode, PersonaProfile personaOverride) {
         if (userMessage == null || userMessage.isBlank()) {
             return "Ada yang bisa saya bantu hari ini?";
@@ -37,6 +46,7 @@ public final class JabrigEngine {
         PersonaProfile active = personaOverride == null ? persona : personaOverride;
         this.persona = active;
         IdentityMode activeMode = mode == null ? IdentityMode.SAHABAT : mode;
+        this.mode = activeMode;
         String systemPrompt = buildSystemPrompt(activeMode, active);
 
         String coreText;
